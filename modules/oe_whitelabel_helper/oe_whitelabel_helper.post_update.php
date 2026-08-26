@@ -93,3 +93,17 @@ function oe_whitelabel_helper_post_update_00005(): void {
     $display->setComponent('thumbnail', $component)->save();
   }
 }
+
+/**
+ * Preserve the effective Slim Select version used by existing sites.
+ */
+function oe_whitelabel_helper_post_update_00006(): string {
+  $config = \Drupal::configFactory()->getEditable('slim_select.settings');
+  if ($config->get('version') !== 'v2.10.0') {
+    return 'The configured Slim Select version did not require migration.';
+  }
+
+  $config->set('version', 'v3.4.3')->save();
+
+  return 'The configured Slim Select version was updated to v3.4.3.';
+}
