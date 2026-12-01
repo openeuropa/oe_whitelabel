@@ -1,0 +1,18 @@
+<?php
+
+/**
+ * @file
+ * OE Whitelabel Carousel V2 test module.
+ */
+
+declare(strict_types=1);
+
+/**
+ * Implements hook_preprocess_HOOK() for paragraph.
+ */
+function oe_whitelabel_carousel_v2_test_preprocess_paragraph(array &$variables): void {
+  $title_tag = \Drupal::state()->get('oe_whitelabel_carousel_v2_test.title_tag');
+  if ($title_tag && $variables['paragraph']->bundle() === 'oe_carousel_v2') {
+    $variables['title_tag'] = $title_tag;
+  }
+}
