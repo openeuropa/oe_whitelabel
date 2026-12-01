@@ -1,0 +1,6 @@
+name: OE Whitelabel - Carousel V2 Test
+type: module
+description: Sets the heading level of the Carousel V2 slide titles.
+package: Testing
+core_version_requirement: ^10 || ^11
+hidden: true

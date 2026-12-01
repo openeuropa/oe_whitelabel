@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\oe_whitelabel_paragraphs\Functional;
 
+use Drupal\Core\Cache\Cache;
 use Drupal\field\Entity\FieldConfig;
 use Drupal\field\Entity\FieldStorageConfig;
 use Drupal\Tests\BrowserTestBase;
@@ -21,7 +22,11 @@ class CarouselV2ParagraphTest extends BrowserTestBase {
   /**
    * {@inheritdoc}
    */
-  protected static $modules = ['node', 'oe_whitelabel_paragraphs'];
+  protected static $modules = [
+    'node',
+    'oe_whitelabel_paragraphs',
+    'oe_whitelabel_carousel_v2_test',
+  ];
 
   /**
    * {@inheritdoc}
@@ -112,6 +117,13 @@ class CarouselV2ParagraphTest extends BrowserTestBase {
       $this->assertSession()->pageTextContains('First slide');
       $this->assertSession()->pageTextContains('Second slide');
     }
+
+    // A preprocess hook can set the heading level of the slide titles.
+    \Drupal::state()->set('oe_whitelabel_carousel_v2_test.title_tag', 'h2');
+    Cache::invalidateTags(['rendered']);
+    $this->drupalGet($node->toUrl());
+    $this->assertSession()->elementsCount('css', 'h2.bcl-carousel-v2__title', 2);
+    $this->assertSession()->elementNotExists('css', 'p.bcl-carousel-v2__title');
   }
 
 }
