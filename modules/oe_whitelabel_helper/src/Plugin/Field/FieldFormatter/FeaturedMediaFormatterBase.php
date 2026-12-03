@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\oe_whitelabel_helper\Plugin\Field\FieldFormatter;
 
+use Drupal\Core\Entity\EntityRepositoryInterface;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Plugin\PluginDependencyTrait;
 use Drupal\image\Plugin\Field\FieldFormatter\ImageFormatter;
@@ -17,11 +18,9 @@ abstract class FeaturedMediaFormatterBase extends ImageFormatter {
   use PluginDependencyTrait;
 
   /**
-   * The entity repository service.
-   *
-   * @var \Drupal\Core\Entity\EntityRepositoryInterface
+   * The entity repository.
    */
-  protected $entityRepository;
+  protected EntityRepositoryInterface $entityRepository;
 
   /**
    * {@inheritdoc}

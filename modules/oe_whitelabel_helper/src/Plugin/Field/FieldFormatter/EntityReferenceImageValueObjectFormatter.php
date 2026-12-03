@@ -7,6 +7,7 @@ namespace Drupal\oe_whitelabel_helper\Plugin\Field\FieldFormatter;
 use Drupal\Core\Cache\CacheableMetadata;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Field\FieldDefinitionInterface;
+use Drupal\Core\Field\EntityReferenceFieldItemListInterface;
 use Drupal\Core\Field\FieldItemListInterface;
 use Drupal\Core\Field\Plugin\Field\FieldType\EntityReferenceItem;
 use Drupal\Core\File\FileUrlGeneratorInterface;
@@ -35,53 +36,22 @@ class EntityReferenceImageValueObjectFormatter extends ImageFormatterBase implem
 
   /**
    * The file URL generator.
-   *
-   * @var \Drupal\Core\File\FileUrlGeneratorInterface
    */
-  protected $fileUrlGenerator;
+  protected FileUrlGeneratorInterface $fileUrlGenerator;
 
   /**
-   * The Get EntityTypeManagerInterface.
-   *
-   * @var \Drupal\Core\Entity\EntityTypeManagerInterface
+   * The entity type manager.
    */
-  protected $entityTypeManager;
-
-  /**
-   * Constructs an EntityReferenceImageValueObjectFormatter object.
-   *
-   * @param array $parent_params
-   *   Array of parent parameters (PHPMD is blocking when 10 parameters).
-   * @param \Drupal\Core\File\FileUrlGeneratorInterface $file_url_generator
-   *   The file URL generator.
-   * @param \Drupal\Core\Entity\EntityTypeManagerInterface $entity_type_manager
-   *   The entity_type_manager.
-   */
-  public function __construct(array $parent_params, FileUrlGeneratorInterface $file_url_generator, EntityTypeManagerInterface $entity_type_manager) {
-    parent::__construct($parent_params['plugin_id'], $parent_params['plugin_definition'], $parent_params['field_definition'], $parent_params['settings'], $parent_params['label'], $parent_params['view_mode'], $parent_params['third_party_settings']);
-
-    $this->fileUrlGenerator = $file_url_generator;
-    $this->entityTypeManager = $entity_type_manager;
-  }
+  protected EntityTypeManagerInterface $entityTypeManager;
 
   /**
    * {@inheritdoc}
    */
   public static function create(ContainerInterface $container, array $configuration, $plugin_id, $plugin_definition) {
-    $parent_params = [
-      'plugin_id' => $plugin_id,
-      'plugin_definition' => $plugin_definition,
-      'field_definition' => $configuration['field_definition'],
-      'settings' => $configuration['settings'],
-      'label' => $configuration['label'],
-      'view_mode' => $configuration['view_mode'],
-      'third_party_settings' => $configuration['third_party_settings'],
-    ];
-    return new static(
-      $parent_params,
-      $container->get('file_url_generator'),
-      $container->get('entity_type.manager'),
-    );
+    $instance = parent::create($container, $configuration, $plugin_id, $plugin_definition);
+    $instance->fileUrlGenerator = $container->get('file_url_generator');
+    $instance->entityTypeManager = $container->get('entity_type.manager');
+    return $instance;
   }
 
   /**
@@ -148,6 +118,7 @@ class EntityReferenceImageValueObjectFormatter extends ImageFormatterBase implem
    * {@inheritdoc}
    */
   public function viewElements(FieldItemListInterface $items, $langcode) {
+    assert($items instanceof EntityReferenceFieldItemListInterface);
     $elements = [];
     $image_style = NULL;
     if ($this->getSetting('image_style')) {
