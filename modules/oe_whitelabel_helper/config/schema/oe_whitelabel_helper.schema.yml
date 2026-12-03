@@ -10,6 +10,13 @@ field.formatter.settings.oe_whitelabel_helper_address_inline:
       sequence:
         type: boolean
         label: 'Properties'
+field.formatter.settings.oe_whitelabel_helper_entityreference_imageobjectvalue:
+  type: mapping
+  label: 'ImageValueObject for pattern formatter settings'
+  mapping:
+    image_style:
+      type: string
+      label: 'Image style'
 condition.plugin.oe_whitelabel_helper_current_component_library:
   type: condition.plugin
   mapping:
