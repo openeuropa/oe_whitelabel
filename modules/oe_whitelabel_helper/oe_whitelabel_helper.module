@@ -7,6 +7,7 @@
 
 declare(strict_types=1);
 
+use Drupal\Core\Cache\CacheableMetadata;
 use Drupal\Core\Field\FieldDefinitionInterface;
 use Drupal\Core\Field\FormatterInterface;
 use Drupal\Core\Form\FormStateInterface;
@@ -141,35 +142,65 @@ function oe_whitelabel_helper_theme_suggestions_field_group_html_element_alter(a
 }
 
 /**
- * Implements hook_preprocess_HOOK().
+ * Implements hook_preprocess().
  */
-function oe_whitelabel_helper_preprocess_pattern_content_banner(&$variables) {
-  // Set the image at the root, as waited in pattern template.
-  _oe_whitelabel_helper__set_image_object($variables);
-}
-
-/**
- * Implements hook_preprocess_HOOK().
- */
-function oe_whitelabel_helper_preprocess_pattern_card(&$variables) {
-  // Set the image at the root, as waited in pattern template.
-  _oe_whitelabel_helper__set_image_object($variables);
-}
-
-/**
- * Set image object from formatter result to root level.
- *
- * When using field formatters that return nested arrays (like featured media),
- * this extracts the actual image data to the root 'image' variable.
- */
-function _oe_whitelabel_helper__set_image_object(&$variables) {
-  // Skip if image is not set or already has 'src' (already formatted).
-  if (empty($variables['image']) || !is_array($variables['image']) || isset($variables['image']['src'])) {
+function oe_whitelabel_helper_preprocess(&$variables, $hook) {
+  if (!str_starts_with($hook, 'pattern_')) {
+    return;
+  }
+  $manager = \Drupal::service('plugin.manager.ui_patterns');
+  $pattern_id = substr($hook, strlen('pattern_'));
+  if (!$manager->hasDefinition($pattern_id)) {
     return;
   }
 
-  $image = reset($variables['image']);
-  if (is_array($image) && isset($image['src'])) {
-    $variables['image'] = $image;
+  // Give ImageValueObject fields the image data of the "ImageValueObject for
+  // pattern" formatter, not its render array.
+  foreach ($manager->getDefinition($pattern_id)->getFields() as $name => $field) {
+    $value = $variables[$name] ?? NULL;
+    if ($field->getType() !== 'ImageValueObject' || !is_array($value) || !$element = _oe_whitelabel_helper_find_pattern_image($value)) {
+      continue;
+    }
+    $variables[$name] = $element['#pattern_image'];
+    CacheableMetadata::createFromRenderArray($variables)
+      ->merge(CacheableMetadata::createFromRenderArray($value))
+      ->merge(CacheableMetadata::createFromRenderArray($element))
+      ->applyTo($variables);
   }
+}
+
+/**
+ * Finds the element with #pattern_image in a field render array.
+ *
+ * Field group patterns wrap the field arrays in an array keyed by field name.
+ *
+ * @param array $build
+ *   The element, the field render array, or the field group wrapper.
+ *
+ * @return array|null
+ *   The first element with #pattern_image, or NULL.
+ */
+function _oe_whitelabel_helper_find_pattern_image(array $build): ?array {
+  if (isset($build['#pattern_image'])) {
+    return $build;
+  }
+
+  $is_field = isset($build['#field_name']);
+  foreach ($build as $key => $child) {
+    if (!$is_field && str_starts_with((string) $key, '#')) {
+      // Not a field and not a field group wrapper.
+      return NULL;
+    }
+    if (!is_array($child) || str_starts_with((string) $key, '#')) {
+      continue;
+    }
+    if ($is_field && isset($child['#pattern_image'])) {
+      return $child;
+    }
+    if (!$is_field && isset($child['#field_name']) && $element = _oe_whitelabel_helper_find_pattern_image($child)) {
+      return $element;
+    }
+  }
+
+  return NULL;
 }

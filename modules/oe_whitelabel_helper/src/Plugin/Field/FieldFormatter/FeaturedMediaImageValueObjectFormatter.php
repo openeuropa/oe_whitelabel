@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\oe_whitelabel_helper\Plugin\Field\FieldFormatter;
 
+use Drupal\Core\Cache\CacheableMetadata;
 use Drupal\Core\Field\FieldItemListInterface;
 use Drupal\Core\Field\Plugin\Field\FieldType\EntityReferenceItem;
 use Drupal\file\FileInterface;
@@ -13,18 +14,20 @@ use Drupal\media_avportal\Plugin\media\Source\MediaAvPortalPhotoSource;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 
 /**
- * Plugin implementation of the 'Featured media as label' formatter.
+ * Renders a featured media image, with the image data for patterns.
  *
  * @FieldFormatter(
  *   id = "oe_whitelabel_helper_oefeaturedmedia_imageobjectvalue",
  *   label = @Translation("ImageValueObject for pattern"),
- *   description = @Translation("Return an object {path.alt,position} keys."),
+ *   description = @Translation("Render the image, also usable as {src,alt,width,height} in a pattern."),
  *   field_types = {
  *     "oe_featured_media"
  *   }
  * )
  */
 class FeaturedMediaImageValueObjectFormatter extends FeaturedMediaFormatterBase {
+
+  use PatternImageElementTrait;
 
   /**
    * The entity type manager service.
@@ -47,78 +50,34 @@ class FeaturedMediaImageValueObjectFormatter extends FeaturedMediaFormatterBase 
    */
   public function viewElements(FieldItemListInterface $items, $langcode = NULL) {
     $elements = [];
-
-    $parent_elements = parent::viewElements($items, $langcode);
-    if (empty($parent_elements)) {
-      return $elements;
+    $image_style = NULL;
+    if ($this->getSetting('image_style')) {
+      $image_style = $this->entityTypeManager->getStorage('image_style')->load($this->getSetting('image_style'));
     }
 
-    foreach ($parent_elements as $delta => $parent_element) {
-      /** @var \Drupal\oe_content_featured_media_field\Plugin\Field\FieldType\FeaturedMediaItem $item */
-      $item = $items[$delta];
-
-      $target_id = $item->get('target_id')->getValue();
-      if (empty($target_id)) {
-        continue;
-      }
-
-      /** @var \Drupal\media\Entity\Media|null $media */
-      $media = Media::load($target_id);
+    foreach ($items as $delta => $item) {
+      $media = $item->get('target_id')->getValue() ? Media::load($item->get('target_id')->getValue()) : NULL;
       if (!$media) {
         continue;
       }
-
-      // Get the proper translation.
       $media = $this->entityRepository->getTranslationFromContext($media, $langcode);
 
-      // Check if the media source is image-based.
+      // Only image based media, with a thumbnail file.
       $source = $media->getSource();
       if (!($source instanceof MediaAvPortalPhotoSource || $source instanceof Image)) {
         continue;
       }
-
-      // Ensure thumbnail field exists and is not empty.
-      if (!$media->hasField('thumbnail') || $media->get('thumbnail')->isEmpty()) {
+      $thumbnail = $media->hasField('thumbnail') ? $media->get('thumbnail')->first() : NULL;
+      if (!$thumbnail || !$thumbnail->entity instanceof FileInterface) {
         continue;
       }
 
-      $thumbnail = $media->get('thumbnail')->first();
-      if (!$thumbnail) {
-        continue;
-      }
-
-      /** @var \Drupal\file\FileInterface|null $file_entity */
-      $file_entity = $thumbnail->entity ?? NULL;
-      if (!$file_entity instanceof FileInterface) {
-        continue;
-      }
-
-      $mime_type = $file_entity->getMimeType();
-      $is_svg = $mime_type === 'image/svg+xml';
-
-      // Try to load the image style (if provided).
-      $image_style = NULL;
-      if (!empty($parent_element['#image_style'])) {
-        $image_style = $this->entityTypeManager->getStorage('image_style')->load($parent_element['#image_style']);
-      }
-
-      // Generate image src URL.
-      if ($image_style && !$is_svg) {
-        $src = $this->fileUrlGenerator->transformRelative($image_style->buildUrl($file_entity->getFileUri()));
-      }
-      else {
-        $src = $this->fileUrlGenerator->generateString($file_entity->getFileUri());
-      }
-
-      $elements = [
-        'src' => $src,
-        'alt' => $thumbnail->get('alt')->getValue() ?? '',
-      ];
-
-      // Only return the first valid image.
-      if (!empty($elements['src'])) {
-        return $elements;
-      }
+      $width = $thumbnail->width ? (int) $thumbnail->width : NULL;
+      $height = $thumbnail->height ? (int) $thumbnail->height : NULL;
+      $elements[$delta] = $this->buildPatternImageElement($thumbnail->entity, (string) ($thumbnail->alt ?? ''), $width, $height, $image_style);
+      CacheableMetadata::createFromRenderArray($elements[$delta])
+        ->addCacheableDependency($media)
+        ->applyTo($elements[$delta]);
     }
 
     return $elements;
@@ -129,13 +88,6 @@ class FeaturedMediaImageValueObjectFormatter extends FeaturedMediaFormatterBase 
    */
   protected function needsEntityLoad(EntityReferenceItem $item) {
     return !$item->hasNewEntity();
-  }
-
-  /**
-   * No need to check renderable elements.
-   */
-  public function view(FieldItemListInterface $items, $langcode = NULL) {
-    return $this->viewElements($items, $langcode);
   }
 
 }

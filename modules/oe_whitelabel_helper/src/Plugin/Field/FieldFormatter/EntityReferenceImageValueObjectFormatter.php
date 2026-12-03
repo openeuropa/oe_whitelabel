@@ -11,25 +11,27 @@ use Drupal\Core\Field\FieldItemListInterface;
 use Drupal\Core\Field\Plugin\Field\FieldType\EntityReferenceItem;
 use Drupal\Core\File\FileUrlGeneratorInterface;
 use Drupal\Core\Form\FormStateInterface;
-use Drupal\Core\Language\LanguageInterface;
-use Drupal\Core\Language\LanguageManagerInterface;
 use Drupal\Core\Plugin\ContainerFactoryPluginInterface;
+use Drupal\file\Plugin\Field\FieldType\FileItem;
 use Drupal\image\Plugin\Field\FieldFormatter\ImageFormatterBase;
+use Drupal\media\MediaInterface;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 
 /**
- * Plugin implementation of the 'Featured media as label' formatter.
+ * Renders a media image, with the image data for patterns in #pattern_image.
  *
  * @FieldFormatter(
  *   id = "oe_whitelabel_helper_entityreference_imageobjectvalue",
  *   label = @Translation("ImageValueObject for pattern"),
- *   description = @Translation("Return an object {src,alt}."),
+ *   description = @Translation("Render the image, also usable as {src,alt,width,height} in a pattern."),
  *   field_types = {
  *     "entity_reference"
  *   }
  * )
  */
 class EntityReferenceImageValueObjectFormatter extends ImageFormatterBase implements ContainerFactoryPluginInterface {
+
+  use PatternImageElementTrait;
 
   /**
    * The file URL generator.
@@ -46,13 +48,6 @@ class EntityReferenceImageValueObjectFormatter extends ImageFormatterBase implem
   protected $entityTypeManager;
 
   /**
-   * The language manager service.
-   *
-   * @var \Drupal\Core\Language\LanguageManagerInterface
-   */
-  protected $languageManager;
-
-  /**
    * Constructs an EntityReferenceImageValueObjectFormatter object.
    *
    * @param array $parent_params
@@ -61,15 +56,12 @@ class EntityReferenceImageValueObjectFormatter extends ImageFormatterBase implem
    *   The file URL generator.
    * @param \Drupal\Core\Entity\EntityTypeManagerInterface $entity_type_manager
    *   The entity_type_manager.
-   * @param \Drupal\Core\Language\LanguageManagerInterface $language_manager
-   *   The language manager service.
    */
-  public function __construct(array $parent_params, FileUrlGeneratorInterface $file_url_generator, EntityTypeManagerInterface $entity_type_manager, LanguageManagerInterface $language_manager) {
+  public function __construct(array $parent_params, FileUrlGeneratorInterface $file_url_generator, EntityTypeManagerInterface $entity_type_manager) {
     parent::__construct($parent_params['plugin_id'], $parent_params['plugin_definition'], $parent_params['field_definition'], $parent_params['settings'], $parent_params['label'], $parent_params['view_mode'], $parent_params['third_party_settings']);
 
     $this->fileUrlGenerator = $file_url_generator;
     $this->entityTypeManager = $entity_type_manager;
-    $this->languageManager = $language_manager;
   }
 
   /**
@@ -89,7 +81,6 @@ class EntityReferenceImageValueObjectFormatter extends ImageFormatterBase implem
       $parent_params,
       $container->get('file_url_generator'),
       $container->get('entity_type.manager'),
-      $container->get('language_manager'),
     );
   }
 
@@ -143,75 +134,68 @@ class EntityReferenceImageValueObjectFormatter extends ImageFormatterBase implem
   /**
    * {@inheritdoc}
    */
+  public function calculateDependencies() {
+    $dependencies = parent::calculateDependencies();
+    $style_id = $this->getSetting('image_style');
+    if ($style_id && $style = $this->entityTypeManager->getStorage('image_style')->load($style_id)) {
+      $dependencies[$style->getConfigDependencyKey()][] = $style->getConfigDependencyName();
+    }
+
+    return $dependencies;
+  }
+
+  /**
+   * {@inheritdoc}
+   */
   public function viewElements(FieldItemListInterface $items, $langcode) {
-    $elements = [
-      'src' => '',
-      'alt' => '',
-    ];
-
-    /** @var \Drupal\media\Entity\Media[] $media_entities */
-    $media_entities = $this->getEntitiesToView($items, $langcode);
-    if (empty($media_entities)) {
-      return $elements;
-    }
-
-    $image_style_setting = $this->getSetting('image_style');
+    $elements = [];
     $image_style = NULL;
-    $cache_tags = [];
-
-    if (!empty($image_style_setting)) {
-      $image_style = $this->entityTypeManager->getStorage('image_style')->load($image_style_setting);
-      if (!empty($image_style)) {
-        $cache_tags = $image_style->getCacheTags();
-      }
+    if ($this->getSetting('image_style')) {
+      $image_style = $this->entityTypeManager->getStorage('image_style')->load($this->getSetting('image_style'));
     }
 
-    $elements['#cache'] = array_merge($elements['#cache'] ?? [], $cache_tags);
-
-    foreach ($media_entities as $media) {
-      // Dynamically find a file or image field in the media entity.
-      $field_name = NULL;
-      foreach ($media->getFieldDefinitions() as $field_definition) {
-        if (in_array($field_definition->getType(), ['file', 'image'], TRUE)) {
-          $field_name = $field_definition->getName();
-          break;
-        }
-      }
-
-      if (!$field_name || !$media->hasField($field_name)) {
+    /** @var \Drupal\media\MediaInterface $media */
+    foreach ($this->getEntitiesToView($items, $langcode) as $delta => $media) {
+      $file_item = $this->getFileItem($media);
+      if (!$file_item?->entity) {
         continue;
       }
 
-      $file_items = $media->get($field_name)->getValue();
-      foreach ($file_items as $file_item) {
-        if (empty($file_item['target_id'])) {
-          continue;
-        }
-
-        /** @var \Drupal\file\Entity\File $file_entity */
-        $file_entity = $this->entityTypeManager->getStorage('file')->load($file_item['target_id']);
-        if (!$file_entity) {
-          continue;
-        }
-
-        $file_uri = $file_entity->getFileUri();
-        $alt_text = $file_item['alt'] ?? '';
-
-        if (!empty($image_style) && $file_entity->getMimeType() !== 'image/svg+xml') {
-          $elements['src'] = $this->fileUrlGenerator->transformRelative($image_style->buildUrl($file_uri));
-        }
-        else {
-          $elements['src'] = $this->fileUrlGenerator->generateString($file_uri);
-        }
-
-        $elements['alt'] = $alt_text;
-
-        // Add file cacheability.
-        CacheableMetadata::createFromObject($file_entity)->addCacheableDependency($elements);
-      }
+      $width = isset($file_item->width) ? (int) $file_item->width : NULL;
+      $height = isset($file_item->height) ? (int) $file_item->height : NULL;
+      $elements[$delta] = $this->buildPatternImageElement($file_item->entity, (string) ($file_item->alt ?? ''), $width, $height, $image_style);
+      CacheableMetadata::createFromRenderArray($elements[$delta])
+        ->addCacheableDependency($media)
+        ->applyTo($elements[$delta]);
     }
 
     return $elements;
+  }
+
+  /**
+   * Gets the file item of a media: its source field, else the first file field.
+   *
+   * @param \Drupal\media\MediaInterface $media
+   *   The media.
+   *
+   * @return \Drupal\file\Plugin\Field\FieldType\FileItem|null
+   *   The file item, or NULL if the media has none.
+   */
+  protected function getFileItem(MediaInterface $media): ?FileItem {
+    $field_names = [$media->getSource()->getConfiguration()['source_field'] ?? ''];
+    foreach ($media->getFieldDefinitions() as $field_name => $field_definition) {
+      if (in_array($field_definition->getType(), ['file', 'image'], TRUE)) {
+        $field_names[] = $field_name;
+      }
+    }
+
+    foreach ($field_names as $field_name) {
+      if ($field_name && $media->hasField($field_name) && $media->get($field_name)->first() instanceof FileItem) {
+        return $media->get($field_name)->first();
+      }
+    }
+
+    return NULL;
   }
 
   /**
@@ -232,18 +216,6 @@ class EntityReferenceImageValueObjectFormatter extends ImageFormatterBase implem
    */
   protected function needsEntityLoad(EntityReferenceItem $item) {
     return !$item->hasNewEntity();
-  }
-
-  /**
-   * No needs to check renderable elements.
-   */
-  public function view(FieldItemListInterface $items, $langcode = NULL) {
-    // Default the language to the current content language.
-    if (empty($langcode)) {
-      $langcode = $this->languageManager->getCurrentLanguage(LanguageInterface::TYPE_CONTENT)->getId();
-    }
-
-    return $this->viewElements($items, $langcode);
   }
 
 }
