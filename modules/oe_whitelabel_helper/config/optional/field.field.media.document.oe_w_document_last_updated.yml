@@ -1,0 +1,20 @@
+langcode: en
+status: true
+dependencies:
+  config:
+    - field.storage.media.oe_w_document_last_updated
+    - media.type.document
+  module:
+    - datetime
+id: media.document.oe_w_document_last_updated
+field_name: oe_w_document_last_updated
+entity_type: media
+bundle: document
+label: 'Last updated'
+description: 'The date this document content was last updated.'
+required: false
+translatable: true
+default_value: {  }
+default_value_callback: ''
+settings: {  }
+field_type: datetime

@@ -9,6 +9,10 @@
 {% if file %}
   {{ pattern('file', {
     file: file,
+    text: text|default(''),
+    reference_number: reference_number|default(''),
+    first_published: first_published|default(''),
+    last_updated: last_updated|default(''),
     translations: translations,
   }) }}
 {% endif %}

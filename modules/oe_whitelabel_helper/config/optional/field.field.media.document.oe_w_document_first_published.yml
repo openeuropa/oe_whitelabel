@@ -1,0 +1,20 @@
+langcode: en
+status: true
+dependencies:
+  config:
+    - field.storage.media.oe_w_document_first_published
+    - media.type.document
+  module:
+    - datetime
+id: media.document.oe_w_document_first_published
+field_name: oe_w_document_first_published
+entity_type: media
+bundle: document
+label: 'First published'
+description: 'The date this document was first published.'
+required: false
+translatable: true
+default_value: {  }
+default_value_callback: ''
+settings: {  }
+field_type: datetime

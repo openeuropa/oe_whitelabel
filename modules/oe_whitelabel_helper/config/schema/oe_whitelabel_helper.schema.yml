@@ -45,3 +45,12 @@ field.formatter.third_party.oe_whitelabel_helper:
     pattern_mapping:
       type: string
       label: 'To which gallery item property the field is mapped.'
+
+
+core.entity_form_display.*.*.*.third_party.oe_whitelabel_helper:
+  type: mapping
+  label: 'Whitelabel document metadata settings'
+  mapping:
+    document_metadata_initialized:
+      type: boolean
+      label: 'Document metadata widgets have been configured'
