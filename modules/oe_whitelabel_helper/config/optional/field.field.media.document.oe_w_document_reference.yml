@@ -1,0 +1,18 @@
+langcode: en
+status: true
+dependencies:
+  config:
+    - field.storage.media.oe_w_document_reference
+    - media.type.document
+id: media.document.oe_w_document_reference
+field_name: oe_w_document_reference
+entity_type: media
+bundle: document
+label: 'Reference number'
+description: 'Optional document reference number.'
+required: false
+translatable: true
+default_value: {  }
+default_value_callback: ''
+settings: {  }
+field_type: string

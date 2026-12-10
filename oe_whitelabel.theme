@@ -8,6 +8,7 @@
 declare(strict_types=1);
 
 use Drupal\Component\Utility\Html;
+use Drupal\Core\Cache\CacheableMetadata;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Hook\Attribute\LegacyHook;
 use Drupal\Core\Template\AttributeHelper;
@@ -201,6 +202,9 @@ function oe_whitelabel_preprocess_media__document__default(&$variables) {
   }
 
   $variables['file'] = $wrapper->toFileValueObject();
+  $cacheability = CacheableMetadata::createFromRenderArray($variables)
+    ->addCacheableDependency($variables['file']);
+  $variables = array_replace($variables, $wrapper->getMetadata($cacheability));
 
   // Generate the file information for all available translations.
   foreach ($media->getTranslationLanguages() as $langcode => $language) {
@@ -214,8 +218,15 @@ function oe_whitelabel_preprocess_media__document__default(&$variables) {
     if ($wrapper->isEmpty()) {
       continue;
     }
-    $variables['translations'][] = $wrapper->toFileValueObject();
+    $file = $wrapper->toFileValueObject();
+    $cacheability->addCacheableDependency($file);
+    $metadata = $wrapper->getMetadata($cacheability);
+    $variables['translations'][] = $file->getArray() + [
+      'first_published' => $metadata['first_published'],
+      'last_updated' => $metadata['last_updated'],
+    ];
   }
+  $cacheability->applyTo($variables);
 }
 
 /**

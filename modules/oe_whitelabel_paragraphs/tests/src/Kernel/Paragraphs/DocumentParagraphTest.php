@@ -5,11 +5,18 @@ declare(strict_types=1);
 namespace Drupal\Tests\oe_whitelabel_paragraphs\Kernel\Paragraphs;
 
 use Drupal\Core\Site\Settings;
+use Drupal\Core\Cache\CacheableMetadata;
+use Drupal\Core\Datetime\Entity\DateFormat;
+use Drupal\Core\Entity\Entity\EntityFormDisplay;
+use Drupal\field\Entity\FieldConfig;
+use Drupal\oe_whitelabel\DocumentMediaWrapper;
+use Drupal\oe_whitelabel_helper\DocumentMetadataInstaller;
 use Drupal\Tests\oe_bootstrap_theme\PatternAssertion\FilePatternAssert;
 use Drupal\Tests\user\Traits\UserCreationTrait;
 use Drupal\file\Entity\File;
 use Drupal\language\Entity\ConfigurableLanguage;
 use Drupal\media\Entity\Media;
+use Drupal\media\MediaInterface;
 use Drupal\paragraphs\Entity\Paragraph;
 use Drupal\user\Entity\User;
 use Symfony\Component\DomCrawler\Crawler;
@@ -47,6 +54,8 @@ class DocumentParagraphTest extends ParagraphsTestBase {
       'media',
       'oe_media',
     ]);
+
+    DocumentMetadataInstaller::install();
 
     $this->installConfig([
       'oe_paragraphs_media_field_storage',
@@ -230,6 +239,178 @@ class DocumentParagraphTest extends ParagraphsTestBase {
     ];
     $assert = new FilePatternAssert();
     $assert->assertPattern($expected, $paragraph_wrapper->html());
+  }
+
+  /**
+   * Tests metadata for the active document and each translation.
+   */
+  public function testDocumentMetadata(): void {
+    $this->config('system.date')->set('timezone.default', 'America/Los_Angeles')->save();
+    $media = $this->createMetadataDocument([
+      'oe_w_document_description' => 'Stakeholder relations framework.',
+      'oe_w_document_reference' => 'EMA/48651/2016',
+      'oe_w_document_first_published' => '2022-12-01',
+      'oe_w_document_last_updated' => '2023-09-01',
+    ]);
+    $media->addTranslation('it', [
+      'name' => 'Italian framework',
+      'oe_media_file_type' => 'local',
+      'oe_media_file' => $media->get('oe_media_file')->getValue(),
+      'oe_w_document_first_published' => '2022-12-02',
+      'oe_w_document_last_updated' => '2023-09-02',
+    ]);
+    $media->save();
+    $paragraph = Paragraph::create(['type' => 'oe_document', 'field_oe_media' => ['target_id' => $media->id()]]);
+    $paragraph->save();
+
+    $expected = [
+      'file' => [
+        'title' => 'Metadata document',
+        'language' => 'English',
+        'language_code' => 'en',
+        'url' => $media->get('oe_media_file')->entity->createFileUrl(FALSE),
+        'meta' => '(2.96 KB - PDF)',
+        'icon' => 'file-pdf-fill',
+        'text' => 'Stakeholder relations framework.',
+        'reference_number' => 'EMA/48651/2016',
+        'first_published' => '01/12/2022',
+        'last_updated' => '01/09/2023',
+      ],
+      'translations' => [[
+        'title' => 'Italian framework',
+        'language' => 'Italian',
+        'language_code' => 'it',
+        'url' => $media->get('oe_media_file')->entity->createFileUrl(FALSE),
+        'meta' => '(2.96 KB - PDF)',
+        'first_published' => '02/12/2022',
+        'last_updated' => '02/09/2023',
+      ],
+      ],
+      'link_label' => 'Download',
+    ];
+    (new FilePatternAssert())->assertPattern($expected, $this->renderParagraph($paragraph));
+
+    $build = $this->container->get('entity_type.manager')->getViewBuilder('media')->view($media, 'default');
+    $this->container->get('renderer')->renderRoot($build);
+    self::assertContains('config:core.date_format.oe_whitelabel_document', CacheableMetadata::createFromRenderArray($build)->getCacheTags());
+
+    $cacheability = new CacheableMetadata();
+    $metadata = (new DocumentMediaWrapper($media))->getMetadata($cacheability);
+    self::assertSame('01/12/2022', $metadata['first_published']);
+    self::assertContains('media:' . $media->id(), $cacheability->getCacheTags());
+    self::assertContains('config:core.date_format.oe_whitelabel_document', $cacheability->getCacheTags());
+
+    $this->config('core.date_format.oe_whitelabel_document')->set('pattern', 'Y-m-d')->save();
+    $this->container->get('entity_type.manager')->getStorage('date_format')->resetCache(['oe_whitelabel_document']);
+    $this->container->set('date.formatter', NULL);
+    $metadata = (new DocumentMediaWrapper($media))->getMetadata(new CacheableMetadata());
+    self::assertSame('2022-12-01', $metadata['first_published']);
+  }
+
+  /**
+   * Tests optional editor inputs and the idempotent existing-site update.
+   */
+  public function testDocumentMetadataEditorInputs(): void {
+    $media = $this->createMetadataDocument();
+    $display = EntityFormDisplay::load('media.document.default');
+    $form = $this->container->get('entity.form_builder')->getForm($media);
+    $fields = [
+      'oe_w_document_description' => 'string_textarea',
+      'oe_w_document_reference' => 'string_textfield',
+      'oe_w_document_first_published' => 'datetime_default',
+      'oe_w_document_last_updated' => 'datetime_default',
+    ];
+    foreach ($fields as $name => $widget) {
+      $field = FieldConfig::load('media.document.' . $name);
+      self::assertFalse($field->isRequired());
+      self::assertTrue($field->isTranslatable());
+      self::assertSame($widget, $display->getComponent($name)['type']);
+      self::assertArrayHasKey($name, $form);
+    }
+
+    // The existing-site update preserves customised widgets and hidden fields.
+    $display->setComponent('name', ['type' => 'string_textfield', 'weight' => 42]);
+    $display->removeComponent('oe_w_document_description')->save();
+    $this->container->get('module_handler')->loadInclude('oe_whitelabel_helper', 'post_update.php');
+    oe_whitelabel_helper_post_update_00006();
+    oe_whitelabel_helper_post_update_00006();
+    $display = EntityFormDisplay::load('media.document.default');
+    self::assertSame(42, $display->getComponent('name')['weight']);
+    self::assertNull($display->getComponent('oe_w_document_description'));
+  }
+
+  /**
+   * Tests the update on a site which does not yet have metadata fields.
+   */
+  public function testDocumentMetadataUpgrade(): void {
+    $media = $this->createMetadataDocument();
+    $display = EntityFormDisplay::load('media.document.default');
+    $fields = [
+      'oe_w_document_description',
+      'oe_w_document_reference',
+      'oe_w_document_first_published',
+      'oe_w_document_last_updated',
+    ];
+    foreach ($fields as $field) {
+      $display->removeComponent($field);
+      FieldConfig::load('media.document.' . $field)->delete();
+    }
+    $display->unsetThirdPartySetting('oe_whitelabel_helper', 'document_metadata_initialized');
+    $display->setComponent('name', ['type' => 'string_textfield', 'weight' => 42])->save();
+    DateFormat::load('oe_whitelabel_document')->delete();
+
+    $this->container->get('module_handler')->loadInclude('oe_whitelabel_helper', 'post_update.php');
+    oe_whitelabel_helper_post_update_00006();
+
+    $display = EntityFormDisplay::load('media.document.default');
+    foreach ($fields as $field) {
+      self::assertNotNull(FieldConfig::load('media.document.' . $field));
+      self::assertNotNull($display->getComponent($field));
+    }
+    self::assertSame(42, $display->getComponent('name')['weight']);
+    $this->container->get('entity_type.manager')->getStorage('media')->resetCache([$media->id()]);
+    $media = Media::load($media->id());
+    $metadata = (new DocumentMediaWrapper($media))->getMetadata(new CacheableMetadata());
+    self::assertSame(['text' => '', 'reference_number' => '', 'first_published' => '', 'last_updated' => ''], $metadata);
+  }
+
+  /**
+   * Tests that descriptions are rendered as text rather than executable markup.
+   */
+  public function testDocumentMetadataEscaping(): void {
+    $description = '<script>alert("description")</script>';
+    $media = $this->createMetadataDocument(['oe_w_document_description' => $description]);
+    $paragraph = Paragraph::create(['type' => 'oe_document', 'field_oe_media' => ['target_id' => $media->id()]]);
+    $paragraph->save();
+    $crawler = new Crawler($this->renderParagraph($paragraph));
+    self::assertSame($description, $crawler->filter('.bcl-file p.mb-3')->text());
+    self::assertCount(0, $crawler->filter('.bcl-file script'));
+  }
+
+  /**
+   * Creates a local document with optional metadata.
+   *
+   * @param array $values
+   *   Optional media field values.
+   *
+   * @return \Drupal\media\MediaInterface
+   *   The saved document media entity.
+   */
+  private function createMetadataDocument(array $values = []): MediaInterface {
+    $uri = $this->container->get('file_system')->copy(
+      $this->container->get('extension.list.module')->getPath('oe_media') . '/tests/fixtures/sample.pdf',
+      'public://metadata.pdf',
+    );
+    $file = File::create(['uri' => $uri]);
+    $file->save();
+    $media = Media::create($values + [
+      'bundle' => 'document',
+      'name' => 'Metadata document',
+      'oe_media_file_type' => 'local',
+      'oe_media_file' => ['target_id' => $file->id()],
+    ]);
+    $media->save();
+    return $media;
   }
 
 }

@@ -11,6 +11,7 @@ use Drupal\block\Entity\Block;
 use Drupal\Core\Config\FileStorage;
 use Drupal\Core\Entity\Entity\EntityViewDisplay;
 use Drupal\oe_bootstrap_theme\ConfigImporter;
+use Drupal\oe_whitelabel_helper\DocumentMetadataInstaller;
 
 /**
  * Move content banner into a block.
@@ -92,4 +93,12 @@ function oe_whitelabel_helper_post_update_00005(): void {
     $component['settings']['image_style'] = 'oe_bootstrap_theme_medium_no_crop';
     $display->setComponent('thumbnail', $component)->save();
   }
+}
+
+/**
+ * Add optional document metadata and editor inputs.
+ */
+function oe_whitelabel_helper_post_update_00006(): void {
+  \Drupal::service('module_installer')->install(['datetime']);
+  DocumentMetadataInstaller::install();
 }

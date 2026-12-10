@@ -11,6 +11,7 @@ use Drupal\Core\Field\FieldDefinitionInterface;
 use Drupal\Core\Field\FormatterInterface;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\oe_whitelabel\SlimSelectHelper;
+use Drupal\oe_whitelabel_helper\DocumentMetadataInstaller;
 
 /**
  * Implements hook_locale_translation_projects_alter().
@@ -128,5 +129,14 @@ function oe_whitelabel_helper_theme_suggestions_field_group_html_element_alter(a
 
   if (!empty($entity_type) && !empty($bundle) && !empty($name)) {
     $suggestions[] = $hook . '__' . $entity_type . '__' . $bundle . '__' . $mode . '__' . $name;
+  }
+}
+
+/**
+ * Implements hook_modules_installed().
+ */
+function oe_whitelabel_helper_modules_installed(array $modules, bool $is_syncing): void {
+  if (!$is_syncing && array_intersect(['oe_media', 'oe_whitelabel_helper', 'datetime'], $modules)) {
+    DocumentMetadataInstaller::install();
   }
 }
