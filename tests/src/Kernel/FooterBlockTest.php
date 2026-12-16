@@ -100,6 +100,7 @@ class FooterBlockTest extends SparqlKernelTestBase {
     // oe_corporate_blocks, so we cannot assert a specific count.
     $this->assertNotEmpty($columns->eq(1)->filter('.mb-1 a.standalone'));
     $this->assertNotEmpty($columns->eq(2)->filter('.mb-1 a.standalone'));
+    $corporate_link = $columns->eq(1)->filter('a')->eq(0)->attr('href');
     $accessibility_link = $crawler->filter('a[href="https://example.com/accessibility"]');
     $this->assertCount(0, $accessibility_link);
 
@@ -123,6 +124,8 @@ class FooterBlockTest extends SparqlKernelTestBase {
     $this->assertCount(1, $accessibility_link);
     $this->assertEquals('Accessibility', $accessibility_link->text());
     $this->assertSocialMediaRow($crawler);
+    $columns = $crawler->filter('.bcl-footer__bordered-row div.col-12.col-lg-4');
+    $this->assertEquals($corporate_link, $columns->eq(1)->filter('a')->eq(0)->attr('href'));
   }
 
   /**
@@ -272,7 +275,7 @@ class FooterBlockTest extends SparqlKernelTestBase {
     $columns = $crawler->filter('.row')->eq(0)->filter('div.col-12.col-lg-4');
     $this->assertEquals('EC Core column', $columns->eq(1)->filter('p.fw-bold')->text());
     $this->assertEmpty(trim($columns->eq(2)->text()));
-    $social_row = $crawler->filter('.row')->eq(1)->filter('.col-12 .bcl-footer__social-media-follow');
+    $social_row = $crawler->filter('.row')->eq(1)->filter('.col-12.bcl-footer__social-media-follow');
     $this->assertCount(1, $social_row);
     $this->assertEquals('Follow us', $social_row->filter('p.fw-bold')->text());
     $links = $social_row->filter('li a.standalone');

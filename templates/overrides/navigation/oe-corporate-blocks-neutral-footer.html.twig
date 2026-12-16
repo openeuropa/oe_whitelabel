@@ -42,23 +42,43 @@
 
 {% set _social_media_row = [] %}
 {% if _social_media_in_row %}
-  {% set _social_media_follow %}
-    {% include '@oe_whitelabel/overrides/navigation/footer-social-media-follow.html.twig' with {
-      'title': 'Follow us'|t,
-      'links': bcl_footer_links(site_specific_footer.social_links),
-      'hide_labels': social_media_follow.hide_labels,
-    } only %}
-  {% endset %}
+  {% set _social_media_links = [] %}
+  {% for link in bcl_footer_links(site_specific_footer.social_links) %}
+    {% set _has_icon = link.icon is not empty %}
+    {% set _label = link.label %}
+    {% set _attributes = create_attribute().addClass(['p-1', 'rounded-1', 'text-decoration-none']) %}
+    {% if _has_icon %}
+      {% set _attributes = _attributes.addClass(['d-inline-flex', 'align-items-center', 'gap-2']) %}
+      {% if social_media_follow.hide_labels %}
+        {% set _label %}<span class="visually-hidden">{{ link.label }}</span>{% endset %}
+      {% else %}
+        {% set _label %}<span class="d-none d-lg-inline">{{ link.label }}</span>{% endset %}
+        {% set _attributes = _attributes.setAttribute('aria-label', link.label) %}
+      {% endif %}
+    {% endif %}
+    {% set _social_media_links = _social_media_links|merge([link|merge({
+      'label': _label,
+      'remove_icon_spacers': _has_icon,
+      'attributes': _attributes,
+    })]) %}
+  {% endfor %}
 
   {% set _social_media_row = {
     'extra_classes': 'pt-4',
     'cols': [
       {
-        'classes': 'col-12',
-        'items': [{
-          'type': 'content',
-          'content': _social_media_follow,
-        }],
+        'classes': 'col-12 bcl-footer__social-media-follow d-flex flex-wrap align-items-center column-gap-3-5 row-gap-2',
+        'items': [
+          {
+            'type': 'content',
+            'content': _self.bcl_title('Follow us'|t, 'fw-bold mb-0'),
+          },
+          {
+            'type': 'links',
+            'horizontal': true,
+            'links': _social_media_links,
+          },
+        ],
       },
     ],
   } %}

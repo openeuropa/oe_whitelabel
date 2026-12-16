@@ -132,12 +132,6 @@ class TwigExtension extends AbstractExtension {
         'path' => $link['href'],
         'icon_position' => 'after',
         'standalone' => TRUE,
-        'attributes' => [
-          'class' => [
-            'd-block',
-            'mb-1',
-          ],
-        ],
       ];
 
       if (!empty($link['external']) && $link['external'] === TRUE) {
