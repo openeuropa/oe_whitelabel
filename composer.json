@@ -15,7 +15,7 @@
         "openeuropa/oe_bootstrap_theme": "^1.41"
     },
     "require-dev": {
-        "composer/installers": "^1.11 || ^2.3",
+        "composer/installers": "^2.4",
         "drupal/better_exposed_filters": "^6.0.3 || ^7.0",
         "drupal/color_scheme_field": "^1.0@beta",
         "drupal/composite_reference": "^2.2",
@@ -107,6 +107,9 @@
             ],
             "build/themes/contrib/{$name}": [
                 "type:drupal-theme"
+            ],
+            "build/recipes/{$name}": [
+                "type:drupal-recipe"
             ]
         }
     },
